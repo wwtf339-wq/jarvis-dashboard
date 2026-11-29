@@ -176,6 +176,8 @@ def init():
         _add_col(c, "expenses", "pay_method", "TEXT")    # cash (naqd) | card (schet/karta)
         _add_col(c, "debt_moves", "pay_method", "TEXT")  # qarz to'lovi: naqd | schet
         _add_col(c, "users", "kb_ver", "INTEGER NOT NULL DEFAULT 0")  # qaysi menyu versiyasi yuborilgan
+        _add_col(c, "expenses", "source", "TEXT")          # 'debt' — qarz to'lovidan avtomatik yozilgan
+        _add_col(c, "debt_moves", "expense_id", "INTEGER") # qarz to'lovi qaysi xarajat bo'lib yozilgani
         _add_col(c, "production", "ready_kg", "REAL")   # kechqurun: tayyor mahsulot chiqdi
         if c.execute("PRAGMA user_version").fetchone()[0] < 2:
             # bir martalik: eski oylik/stavkalar o'chiriladi (xo'jayin kunlik summani qayta yozadi),
@@ -682,6 +684,20 @@ def add_debt_move(cid: int, day: date, amount: int, note, by: int, pay_method=No
                          " VALUES (?,?,?,?,?,?)", (cid, day.isoformat(), amount, note, by, pay_method)).lastrowid
 
 
+def pay_debt(cid: int, day: date, amount: int, by: int, pay_method: str, category: str) -> tuple[int, int]:
+    """Qarz to'lovi: qarzni kamaytiradi va o'sha summani xarajatga yozadi (bitta tranzaksiyada)."""
+    with conn() as c:
+        name = c.execute("SELECT name FROM creditors WHERE id=?", (cid,)).fetchone()["name"]
+        eid = c.execute(
+            "INSERT INTO expenses(day, point_id, category, item, amount, created_by, pay_method, source)"
+            " VALUES (?,NULL,?,?,?,?,?,'debt')",
+            (day.isoformat(), category, f"Qarz to'lovi — {name}", amount, by, pay_method)).lastrowid
+        mid = c.execute(
+            "INSERT INTO debt_moves(creditor_id, day, amount, note, created_by, pay_method, expense_id)"
+            " VALUES (?,?,?,?,?,?,?)", (cid, day.isoformat(), -amount, "to'lov", by, pay_method, eid)).lastrowid
+    return mid, eid
+
+
 def debt_balances(only_open: bool = True) -> list[sqlite3.Row]:
     """Har bir kreditor: jami olingan, to'langan, qoldiq. Kattasidan kichigiga."""
     with conn() as c:
@@ -720,6 +736,8 @@ def delete_debt_move(move_id: int):
                         " WHERE m.id=?", (move_id,)).fetchone()
         if row:
             c.execute("DELETE FROM debt_moves WHERE id=?", (move_id,))
+            if row["expense_id"]:  # to'lov bilan yozilgan xarajat ham o'chadi
+                c.execute("DELETE FROM expenses WHERE id=?", (row["expense_id"],))
         return row
 
 

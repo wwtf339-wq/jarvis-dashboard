@@ -145,6 +145,9 @@ def pnl_block(d: Data) -> str:
     by_pay = pay_split(d.expenses)
     if by_pay["card"] or by_pay["cash"]:
         lines += [line("   shundan naqd", by_pay["cash"]), line("   schet/karta", by_pay["card"])]
+    debt_paid = sum(r["amount"] for r in d.expenses if r["source"] == "debt")
+    if debt_paid:
+        lines.append(line("   qarz to'lovi", debt_paid))
     lines.append("-" * W)
     profit = d.income - d.spent
     lines.append(line("FOYDA" if profit >= 0 else "ZARAR", profit))
@@ -467,6 +470,9 @@ def excel_report(start: date, end: date, path: str, point_id=None) -> str:
     ws.append(["   shundan schet/karta", ps["card"]])
     if ps[None]:
         ws.append(["   to'lov turi ko'rsatilmagan", ps[None]])
+    debt_paid = sum(r["amount"] for r in d.expenses if r["source"] == "debt")
+    if debt_paid:
+        ws.append(["   shundan qarz to'lovlari", debt_paid])
     ws.append([])
     ws.append(["FOYDA", d.income - d.spent])
     ws.append([])

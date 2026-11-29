@@ -229,7 +229,9 @@ Bosh menyuda **📒 Qarzlar** tugmasi: go'shtchi, bozor, ta'minotchilarga qarzla
 - **💵 Qarz to'lash** — kimga to'laganingizni tanlaysiz, summani yozasiz yoki «To'liq to'lash» ni bosasiz, keyin **💵 Naqd** yoki **💳 Schet / karta** ni tanlaysiz (tanlanmaguncha saqlanmaydi). Qarzdan ko'p yozib bo'lmaydi. Tarix va Excel'da to'lov turi ko'rinadi.
 - **📜 Tarix** — har bir odam bo'yicha qarz va to'lovlar ro'yxati; xato yozuv `/qarz_ochir №` bilan o'chiriladi.
 - Excel'da **Qarzlar** varag'i: har kimga jami olingan, to'langan, qoldiq va shu oydagi harakatlar.
-- Qarzlar foyda/zarar hisobiga avtomatik qo'shilmaydi (ikki marta hisoblanmasligi uchun). `/tozalash` qarzlarga tegmaydi.
+- **Qoida: «pul chiqqanda xarajat».** Qarzga mol olganda faqat «➕ Qarz yozish» qilinadi, xarajatga yozilmaydi. Qarz to'langanda bot to'lov turi (naqd/schet) va xarajat turini (bozorlik, prochee, ijara, ishchilar) so'raydi va to'lovni **avtomatik xarajatga** yozadi («Qarz to'lovi — Akmal»). Hisobotda «Jami xarajat» ostida «qarz to'lovi» qatori chiqadi.
+- Qarz to'lovini o'chirish faqat `/qarz_ochir №` bilan — qarz ham, xarajat ham birga to'g'rilanadi (`/ochir` bunday xarajatni o'chirmaydi).
+- `/tozalash` qarzlar ro'yxatiga tegmaydi.
 
 ## 6. Yandex Dostavka
 

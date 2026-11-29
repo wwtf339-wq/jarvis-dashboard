@@ -768,6 +768,10 @@ async def delete_cmd(update, ctx, u):
     old = db.get_expense(int(ctx.args[0]))
     if not old or not in_scope(u, old["point_id"]):
         return await update.message.reply_text("Bunday № topilmadi")
+    if old["source"] == "debt":
+        return await update.message.reply_text("Bu qarz to'lovidan yozilgan xarajat. Uni «📒 Qarzlar → 📜 Tarix» dan "
+                                               "№ ni topib /qarz_ochir № bilan o'chiring — qarz ham, xarajat ham "
+                                               "birga to'g'rilanadi.")
     row = db.delete_expense(int(ctx.args[0]))
     if not row:
         return await update.message.reply_text("Bunday № topilmadi")
@@ -1373,11 +1377,13 @@ def debt_preview(item: dict) -> str:
             old = db.debt_balance(r["id"])
         note = f"\n📝 {escape(item['note'])}" if item.get("note") else ""
         return (f"➕ <b>Qarz yozish</b>\n\n👤 {escape(item['name'])}\n💰 <b>{som(item['amount'])}</b>{note}\n\n"
-                f"Qarz: {som(old)} → <b>{som(old + item['amount'])}</b>")
+                f"Qarz: {som(old)} → <b>{som(old + item['amount'])}</b>\n\n"
+                "<i>Bu xarajatga yozilmaydi — qarzni to'lagan kuni avtomatik xarajat bo'ladi.</i>")
     cr = db.get_creditor(item["cid"])
     old = db.debt_balance(item["cid"])
     pay = f"\n{PAY_LABEL[item['pay']]}" if item.get("pay") else ""
-    return (f"💵 <b>Qarz to'lash</b>\n\n👤 {escape(cr['name'])}\n💰 <b>{som(item['amount'])}</b>{pay}\n\n"
+    cat = f"\n💸 Xarajatga: {CATEGORIES[item['cat']]}" if item.get("cat") else ""
+    return (f"💵 <b>Qarz to'lash</b>\n\n👤 {escape(cr['name'])}\n💰 <b>{som(item['amount'])}</b>{pay}{cat}\n\n"
             f"Qarz: {som(old)} → <b>{som(old - item['amount'])}</b>")
 
 
@@ -1392,6 +1398,14 @@ async def debt_pay_preview(message, ctx, u, cid: int, amount: int):
                              reply_markup=pay_kb(key))
 
 
+DEBT_CATS = ("bozorlik", "prochee", "ijara", "ishchilar")
+
+
+def debt_cat_kb(key: str) -> InlineKeyboardMarkup:
+    b = [InlineKeyboardButton(CATEGORIES[c], callback_data=f"dc:{key}:{c}") for c in DEBT_CATS]
+    return InlineKeyboardMarkup([b[:2], b[2:], [InlineKeyboardButton("❌ Bekor", callback_data=f"no:{key}")]])
+
+
 async def save_debt(u, item: dict) -> str:
     day = date.fromisoformat(item["day"])
     if item["type"] == "debt":
@@ -1399,7 +1413,11 @@ async def save_debt(u, item: dict) -> str:
         mid = db.add_debt_move(cid, day, item["amount"], item.get("note"), u["tg_id"])
     else:
         cid = item["cid"]
-        mid = db.add_debt_move(cid, day, -item["amount"], "to'lov", u["tg_id"], item.get("pay"))
+        mid, eid = db.pay_debt(cid, day, item["amount"], u["tg_id"], item["pay"], item["cat"])
+        db.audit(u["tg_id"], "debtpay", f"{mid} {cid} {item['amount']} expense={eid}")
+        return (f"✅ Saqlandi (№{mid}). {db.get_creditor(cid)['name']} — qolgan qarz: "
+                f"<b>{som(db.debt_balance(cid))}</b>\n💸 Xarajatga ham yozildi: [{CATEGORIES[item['cat']]}] "
+                f"{som(item['amount'])} (№{eid})")
     db.audit(u["tg_id"], item["type"], f"{mid} {cid} {item['amount']}")
     return f"✅ Saqlandi (№{mid}). {db.get_creditor(cid)['name']} — qolgan qarz: <b>{som(db.debt_balance(cid))}</b>"
 
@@ -1413,8 +1431,9 @@ async def debt_delete_cmd(update, ctx, u):
         return await update.message.reply_text("Bunday № topilmadi.")
     db.audit(u["tg_id"], "debt_delete", f"{row['id']} {row['name']} {row['amount']}")
     kind = "qarz" if row["amount"] > 0 else "to'lov"
+    extra = " Shu to'lovning xarajati ham o'chirildi." if row["expense_id"] else ""
     await update.message.reply_text(f"🗑 O'chirildi: {row['name']} — {kind} {som(abs(row['amount']))}. "
-                                    f"Qolgan qarz: {som(db.debt_balance(row['creditor_id']))}")
+                                    f"Qolgan qarz: {som(db.debt_balance(row['creditor_id']))}.{extra}")
 
 
 # ---------- admin: kunlik hisobot ----------
@@ -1737,9 +1756,9 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         elif item["type"] == "chef":
             await q.edit_message_text(chef_preview(item) + "\n\n" + save_chef(u, item), parse_mode=HTML)
         elif item["type"] in ("debt", "debtpay"):
-            if item["type"] == "debtpay" and not item.get("pay"):
+            if item["type"] == "debtpay" and not (item.get("pay") and item.get("cat")):
                 pending[parts[1]] = item
-                return await q.answer("Avval to'lov turini tanlang: naqd yoki schet", show_alert=True)
+                return await q.answer("Avval to'lov turi va xarajat turini tanlang", show_alert=True)
             result = await save_debt(u, item)
             await q.edit_message_text(debt_preview(item).split("\n\nQarz:")[0] + "\n\n" + result, parse_mode=HTML)
         elif item["type"] == "close":
@@ -1754,8 +1773,19 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await q.edit_message_reply_markup(None)
         item["pay"] = parts[2]
         await q.answer(PAY_LABEL[parts[2]])
-        preview = debt_preview(item) if item["type"] == "debtpay" else exp_preview(item)
-        return await q.edit_message_text(preview, parse_mode=HTML, reply_markup=confirm_kb(parts[1]))
+        if item["type"] == "debtpay":
+            return await q.edit_message_text(debt_preview(item) + "\n\n💸 <b>Xarajatning qaysi turiga yozamiz?</b>",
+                                             parse_mode=HTML, reply_markup=debt_cat_kb(parts[1]))
+        return await q.edit_message_text(exp_preview(item), parse_mode=HTML, reply_markup=confirm_kb(parts[1]))
+
+    if action == "dc":  # dc:<key>:<kategoriya> — qarz to'lovi qaysi xarajatga
+        item = pending.get(parts[1])
+        if not item or item["by"] != u["tg_id"] or item.get("type") != "debtpay":
+            await q.answer("Bu xabar eskirgan", show_alert=True)
+            return await q.edit_message_reply_markup(None)
+        item["cat"] = parts[2]
+        await q.answer(CATEGORIES[parts[2]])
+        return await q.edit_message_text(debt_preview(item), parse_mode=HTML, reply_markup=confirm_kb(parts[1]))
 
     if action == "pt":  # pt:<key>:<point_id>
         item = pending.get(parts[1])
