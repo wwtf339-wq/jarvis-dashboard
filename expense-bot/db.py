@@ -175,6 +175,7 @@ def init():
         _add_col(c, "production", "stock_kg", "REAL")   # ertalab skladdagi xom go'sht
         _add_col(c, "expenses", "pay_method", "TEXT")    # cash (naqd) | card (schet/karta)
         _add_col(c, "debt_moves", "pay_method", "TEXT")  # qarz to'lovi: naqd | schet
+        _add_col(c, "users", "kb_ver", "INTEGER NOT NULL DEFAULT 0")  # qaysi menyu versiyasi yuborilgan
         _add_col(c, "production", "ready_kg", "REAL")   # kechqurun: tayyor mahsulot chiqdi
         if c.execute("PRAGMA user_version").fetchone()[0] < 2:
             # bir martalik: eski oylik/stavkalar o'chiriladi (xo'jayin kunlik summani qayta yozadi),
@@ -640,6 +641,11 @@ def ensure_owner(tg_id: int):
     with conn() as c:
         c.execute("INSERT OR IGNORE INTO users(tg_id, role) VALUES (?, 'owner')", (tg_id,))
         c.execute("UPDATE users SET role='owner', active=1, point_id=NULL WHERE tg_id=?", (tg_id,))
+
+
+def set_kb_ver(tg_id: int, ver: int):
+    with conn() as c:
+        c.execute("UPDATE users SET kb_ver=? WHERE tg_id=?", (ver, tg_id))
 
 
 def set_user_name(tg_id: int, name: str):

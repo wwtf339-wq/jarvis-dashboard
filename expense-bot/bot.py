@@ -247,6 +247,18 @@ def in_scope(u, point_id) -> bool:
     return u["role"] == "owner" or (point_id and point_id == u["point_id"])
 
 
+# Menyu tugmalari o'zgarsa shu raqamni oshiring — har bir foydalanuvchiga yangi menyu bir marta yuboriladi
+KB_VERSION = 2
+
+
+async def refresh_menu(message, u) -> None:
+    """Telegram pastki menyuni o'zi yangilamaydi: eski menyu qolgan bo'lsa, yangisini yuboramiz."""
+    if (u["kb_ver"] if "kb_ver" in u.keys() else 0) >= KB_VERSION:
+        return
+    db.set_kb_ver(u["tg_id"], KB_VERSION)
+    await message.reply_text("🔄 Menyu yangilandi.", reply_markup=role_kb(u))
+
+
 def role_kb(u):
     if u["role"] == "worker":
         return worker_kb(u)
@@ -309,6 +321,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await deny(update)
     if u["name"] != name:
         db.set_user_name(tg_id, name)
+    db.set_kb_ver(tg_id, KB_VERSION)
 
     await update.message.reply_text(role_help(u), parse_mode=HTML,
                                     reply_markup=role_kb(u))
@@ -1598,6 +1611,7 @@ async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = current_user(update)
     if not u:
         return await deny(update)
+    await refresh_menu(update.message, u)
     if u["role"] == "worker":
         return await update.message.reply_text("Pastdagi tugmalardan birini bosing.", reply_markup=worker_kb(u))
     if u["role"] == "admin":
@@ -1613,6 +1627,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = current_user(update)
     if not u:
         return await deny(update)
+    await refresh_menu(update.message, u)
     text = update.message.text.strip()
     if u["role"] == "worker":
         return await worker_text(update, ctx, u, text)
