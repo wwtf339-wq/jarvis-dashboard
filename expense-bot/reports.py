@@ -2,7 +2,7 @@
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 
 from openpyxl import Workbook
@@ -10,7 +10,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 import db
-from config import CATEGORIES, SALARY_START, business_today
+from config import CATEGORIES, SALARY_START, TZ, business_today
 
 MONTHS = ["", "Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul",
           "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"]
@@ -446,6 +446,25 @@ def items_breakdown(rows, category: str) -> list[tuple[str, int, int]]:
     return sorted(((label[k], total[k], times[k]) for k in total), key=lambda x: -x[1])
 
 
+def when(ts) -> str:
+    """Bazadagi UTC vaqtni mahalliy vaqtga: '05.12.2026 14:32'."""
+    if not ts:
+        return ""
+    try:
+        return datetime.fromisoformat(ts).replace(tzinfo=timezone.utc).astimezone(TZ).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return ts
+
+
+def who(names: dict, tg_id) -> str:
+    """Ism + roli: 'Bob (xo'jayin)'."""
+    n = names.get(tg_id)
+    if not n:
+        return "?"
+    role = {"owner": "xo'jayin", "admin": "admin", "cashier": "kassir", "worker": "ishchi"}.get(n[1], n[1])
+    return f"{n[0]} ({role})"
+
+
 def excel_report(start: date, end: date, path: str, point_id=None) -> str:
     """point_id berilsa — faqat o'sha tochka (admin uchun)."""
     d = collect(start, end, point_id)
@@ -523,36 +542,37 @@ def excel_report(start: date, end: date, path: str, point_id=None) -> str:
 
     # 3. Savdo (kassirlar)
     ws3 = wb.create_sheet("Kirim")
-    ws3.append(["Sana", "Tochka", "Smena", "Naqd", "Karta", "Jami", "Kim yozdi"])
+    names = db.user_names()
+    ws3.append(["Sana", "Tochka", "Smena", "Naqd", "Karta", "Jami", "Kim yozdi", "Qachon yozildi"])
     for r in d.sales:
         ws3.append([r["day"], pts.get(r["point_id"], "?"), shift_label(r["shift"]), r["cash"], r["card"],
-                    r["cash"] + r["card"],
-                    db.user_names().get(r["created_by"], ("?",))[0]])
+                    r["cash"] + r["card"], who(names, r["created_by"]), when(r["updated_at"])])
 
     # 4. Xarajatlar
     ws4 = wb.create_sheet("Xarajatlar")
     names = db.user_names()
-    ws4.append(["№", "Sana", "Tochka", "Kategoriya", "Nomi", "Miqdor", "Ishchi", "Summa", "To'lov", "Kim yozdi"])
+    ws4.append(["№", "Sana", "Tochka", "Kategoriya", "Nomi", "Miqdor", "Ishchi", "Summa", "To'lov",
+                "Kim yozdi", "Qachon yozildi"])
     for r in d.expenses:
         ws4.append([r["id"], r["day"], pts.get(r["point_id"], "Umumiy"), CATEGORIES[r["category"]],
                     r["item"], r["quantity"], r["person"], r["amount"], PAY_NAMES.get(r["pay_method"], ""),
-                    names.get(r["created_by"], ("?",))[0]])
+                    who(names, r["created_by"]), when(r["created_at"])])
 
     # 5. Yandex
     ws5 = wb.create_sheet("Yandex")
-    ws5.append(["Tushgan kun", "Tochka", "Summa", "Izoh"])
+    ws5.append(["Tushgan kun", "Tochka", "Summa", "Izoh", "Kim yozdi", "Qachon yozildi"])
     for r in d.yandex:
-        ws5.append([r["day"], pts.get(r["point_id"], "Umumiy"), r["amount"], r["note"]])
+        ws5.append([r["day"], pts.get(r["point_id"], "Umumiy"), r["amount"], r["note"],
+                    who(names, r["created_by"]), when(r["created_at"])])
 
     # 6. Kassa (admin kunlik hisobotlari)
     ws7 = wb.create_sheet("Kassa")
     ws7.append(["Sana", "Tochka", "Savdo", "Karta/schet", "Xarajat", "Naqd (hisob)", "Naqd (kassada)",
-                "Farq", "Kim yozdi"])
-    names = db.user_names()
+                "Farq", "Kim yozdi", "Qachon yozildi"])
     for c in d.closings:
         expected = c["total"] - c["card"] - c["spent"]
         ws7.append([c["day"], pts.get(c["point_id"], "?"), c["total"], c["card"], c["spent"], expected,
-                    c["cash_left"], c["cash_left"] - expected, names.get(c["created_by"], ("?",))[0]])
+                    c["cash_left"], c["cash_left"] - expected, who(names, c["created_by"]), when(c["created_at"])])
 
     # Qarzlar (faqat xo'jayin hisobotida)
     if not point_id:
@@ -563,11 +583,12 @@ def excel_report(start: date, end: date, path: str, point_id=None) -> str:
         ws8.append(["JAMI QARZ", None, None, sum(r["balance"] for r in db.debt_balances() if r["balance"] > 0), None])
         ws8.append([])
         ws8.append(["Shu oydagi harakatlar"])
-        ws8.append(["Sana", "Kimga", "Qarz olindi", "To'landi", "To'lov turi", "Izoh"])
+        ws8.append(["Sana", "Kimga", "Qarz olindi", "To'landi", "To'lov turi", "Izoh", "Kim yozdi", "Qachon yozildi"])
         for m in db.debt_moves_between(start, end):
             ws8.append([m["day"], m["name"], m["amount"] if m["amount"] > 0 else None,
                         -m["amount"] if m["amount"] < 0 else None,
-                        PAY_NAMES.get(m["pay_method"], "") if m["amount"] < 0 else "", m["note"]])
+                        PAY_NAMES.get(m["pay_method"], "") if m["amount"] < 0 else "", m["note"],
+                        who(names, m["created_by"]), when(m["created_at"])])
 
     # 7. Ishchilar
     ws6 = wb.create_sheet("Ishchilar")
