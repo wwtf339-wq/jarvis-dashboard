@@ -263,7 +263,30 @@ def detail_block(d: Data) -> str:
     return "\n".join(parts)
 
 
+SUM_KEYS = ("days", "earned", "paid", "left", "fixed", "full_fixed", "kg", "over", "bonus", "limit")
+
+
 def employee_payments(start: date, end: date, point_id=None) -> list[dict]:
+    """Bir necha oylik davr bo'lsa — har oy alohida hisoblanib, qo'shiladi (oshpaz limiti va fiksi oyma-oy)."""
+    if (start.year, start.month) == (end.year, end.month):
+        return _employee_payments_month(start, end, point_id)
+    total: dict = {}
+    m = date(start.year, start.month, 1)
+    while m <= end:
+        ms, me = month_range(m.year, m.month)
+        for r in _employee_payments_month(max(ms, start), min(me, end), point_id):
+            key = r["id"] or ("?", r["name"].lower())
+            if key not in total:
+                total[key] = dict(r)
+            else:
+                for k_ in SUM_KEYS:
+                    if k_ in r:
+                        total[key][k_] = total[key].get(k_, 0) + r[k_]
+        m = me + timedelta(days=1)
+    return list(total.values())
+
+
+def _employee_payments_month(start: date, end: date, point_id=None) -> list[dict]:
     """Har bir ishchi shu davrda: ishlagan kuni, kunlik stavka, hisoblangan, olgani, qoldiq.
     Hisob SALARY_START dan boshlanadi — undan oldingi kunlar va to'lovlar hisobga olinmaydi."""
     s0 = max(start, SALARY_START)

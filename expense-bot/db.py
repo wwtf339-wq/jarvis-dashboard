@@ -816,3 +816,12 @@ def deliveries_between(start: date, end: date) -> list[sqlite3.Row]:
     with conn() as c:
         return c.execute("SELECT * FROM deliveries WHERE day BETWEEN ? AND ? ORDER BY day",
                          (start.isoformat(), end.isoformat())).fetchall()
+
+
+def first_record_day():
+    """Bazadagi eng birinchi yozuv sanasi (barcha vaqt hisoboti uchun)."""
+    q = " UNION ALL ".join(f"SELECT MIN(day) AS d FROM {t}" for t in
+                           ("expenses", "sales", "yandex", "closings", "debt_moves", "production", "attendance"))
+    with conn() as c:
+        days = [r["d"] for r in c.execute(q) if r["d"]]
+    return date.fromisoformat(min(days)) if days else None

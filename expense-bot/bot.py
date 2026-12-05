@@ -60,6 +60,7 @@ OWNER_HELP = """<b>Xo'jayin buyruqlari</b>
 <i>«Yandexdan 2 million 400 ming tushdi»</i> — Yandex tushumi
 
 📊 <b>Hisobot</b>: /bugun /kecha /hafta /oy (/oy 2026-10) /excel (/excel 2026-10)
+/excel hammasi — barcha vaqt uchun bitta Excel · /zahira — bazaning to'liq nusxasi
 
 🏪 <b>Tochkalar</b>
 /nuqta_qosh Nomi — yangi tochka
@@ -826,10 +827,23 @@ def report_cmd(kind: str):
 
 @manager_only
 async def excel_cmd(update, ctx, u):
+    if ctx.args and ctx.args[0].lower() in ("hammasi", "barchasi", "all"):
+        return await send_excel_all(update.message, scope(u))
     ref = parse_month_arg(ctx.args)
     if ref is None:
-        return await update.message.reply_text("Format: /excel 2026-10")
+        return await update.message.reply_text("Format: /excel 2026-10   yoki   /excel hammasi")
     await send_excel(update.message, ref, scope(u))
+
+
+async def send_excel_all(message, point_id=None):
+    start, end = db.first_record_day(), business_today()
+    if not start:
+        return await message.reply_text("Hali birorta yozuv yo'q.")
+    os.makedirs("exports", exist_ok=True)
+    path = f"exports/hisobot_hammasi_{end:%Y-%m-%d}.xlsx"
+    reports.excel_report(start, end, path, point_id)
+    with open(path, "rb") as fh:
+        await message.reply_document(fh, caption=f"📊 Barcha yozuvlar: {start:%d.%m.%Y} – {end:%d.%m.%Y}")
 
 
 async def send_excel(message, ref: date, point_id=None):
@@ -2028,6 +2042,12 @@ async def send_backup(bot, chat_id: int, caption: str):
 
 
 @owner_only
+async def backup_cmd(update, ctx, u):
+    await send_backup(ctx.bot, u["tg_id"], f"💾 Bazaning to'liq nusxasi ({business_today():%d.%m.%Y}). "
+                                           "Saqlab qo'ying — barcha yozuvlar shu faylda.")
+
+
+@owner_only
 async def wipe_cmd(update, ctx, u):
     if u["tg_id"] not in OWNER_IDS:
         return await update.message.reply_text("Buni faqat asosiy xo'jayin qila oladi.")
@@ -2065,7 +2085,7 @@ def main():
         app.add_handler(CommandHandler(kind, report_cmd(kind)))
     for name, fn in [("excel", excel_cmd), ("nuqta_qosh", add_point_cmd), ("nuqtalar", points_cmd),
                      ("kassir_qosh", add_cashier_cmd), ("hujayin_qosh", add_owner_cmd),
-                     ("admin_qosh", add_admin_cmd), ("tozalash", wipe_cmd),
+                     ("admin_qosh", add_admin_cmd), ("tozalash", wipe_cmd), ("zahira", backup_cmd),
                      ("kunlik", closings_cmd), ("kunlik_ochir", closing_delete_cmd),
                      ("qarzlar", debts_cmd), ("qarz_ochir", debt_delete_cmd),
                      ("davomat", attendance_cmd), ("ishchi_ulash", worker_link_cmd),

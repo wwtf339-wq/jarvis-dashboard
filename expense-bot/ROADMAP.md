@@ -262,6 +262,15 @@ Yandex puli haftada bir marta hisob raqamga tushadi. Bot uni **pul tushgan kunga
 
 ---
 
+## 7.1. Barcha yozuvlarni olish
+
+| Nima kerak | Qanday |
+|---|---|
+| Shu oy — to'liq Excel | «📊 Excel» tugmasi yoki `/excel` |
+| Boshqa oy | `/excel 2026-11` |
+| **Hamma vaqt — bitta Excel** | `/excel hammasi` — birinchi yozuvdan bugungacha: xarajat, kirim, Yandex, kassa, qarzlar, ishchilar (oshpaz fiksi va limiti har oy alohida hisoblanib qo'shiladi), oshxona |
+| Bazaning to'liq nusxasi (.db) | `/zahira` — istalgan paytda; har yakshanba avtomatik ham keladi. Tiklash yoki boshqa serverga ko'chirish uchun. Kompyuterda «DB Browser for SQLite» dasturi bilan ochiladi |
+
 ## 8. Gemini modeli
 
 **Tez yo'l (Gemini'siz).** `benzin 50000`, `pomidor 100 ming, bodring 45000`, `Umid 700 ming oldi` kabi oddiy matnlarni bot o'zi bir zumda tushunadi. Gemini faqat ovozli xabar, kirill yozuv, `kecha ...`, `10 kg ...` kabi murakkab xabarlar uchun ishlatiladi.
