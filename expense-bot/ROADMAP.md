@@ -266,7 +266,7 @@ Yandex puli haftada bir marta hisob raqamga tushadi. Bot uni **pul tushgan kunga
 
 | Nima kerak | Qanday |
 |---|---|
-| Shu oy — to'liq Excel | «📊 Excel» tugmasi yoki `/excel` |
+| Istalgan oy yoki hamma vaqt | «📊 Excel» tugmasi → oyni yoki «📚 Hamma vaqt» ni tanlang |
 | Boshqa oy | `/excel 2026-11` |
 | **Hamma vaqt — bitta Excel** | `/excel hammasi` — birinchi yozuvdan bugungacha: xarajat, kirim, Yandex, kassa, qarzlar, ishchilar (oshpaz fiksi va limiti har oy alohida hisoblanib qo'shiladi), oshxona |
 | Bazaning to'liq nusxasi (.db) | `/zahira` — istalgan paytda; har yakshanba avtomatik ham keladi. Tiklash yoki boshqa serverga ko'chirish uchun. Kompyuterda «DB Browser for SQLite» dasturi bilan ochiladi |

@@ -835,6 +835,17 @@ async def excel_cmd(update, ctx, u):
     await send_excel(update.message, ref, scope(u))
 
 
+def excel_kb(today: date) -> InlineKeyboardMarkup:
+    """Oxirgi 4 oy + hamma vaqt."""
+    months, m = [], date(today.year, today.month, 1)
+    for _ in range(4):
+        months.append(m)
+        m = (m - timedelta(days=1)).replace(day=1)
+    b = [InlineKeyboardButton(f"{reports.MONTHS[x.month]} {x.year}", callback_data=f"xl:{x:%Y-%m}") for x in months]
+    return InlineKeyboardMarkup([b[:2], b[2:], [InlineKeyboardButton("📚 Hamma vaqt (barcha yozuvlar)",
+                                                                       callback_data="xl:all")]])
+
+
 async def send_excel_all(message, point_id=None):
     start, end = db.first_record_day(), business_today()
     if not start:
@@ -1713,7 +1724,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if text == O_MONTH:
         return await send_report(update.message, "oy", ref, pid)
     if text == O_XLSX:
-        return await send_excel(update.message, ref, pid)
+        return await update.message.reply_text("📊 Qaysi davr uchun Excel?", reply_markup=excel_kb(ref))
     if text == O_STAFF:
         return await staff_cmd(update, ctx)
     if text == O_ADMIN:
@@ -1870,6 +1881,13 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("sale", None)
         ctx.user_data["salary_for"] = emp["id"]
         return await q.message.reply_text(f"{emp['name']} kunlik stavkasini yozing (masalan 200000):")
+
+    if action == "xl":  # xl:YYYY-MM / xl:all — Excel davri
+        await q.answer("Tayyorlanmoqda...")
+        if parts[1] == "all":
+            return await send_excel_all(q.message, scope(u))
+        y, m = map(int, parts[1].split("-"))
+        return await send_excel(q.message, date(y, m, 1), scope(u))
 
     if action == "rp":  # rp:<kind>:<ref>:<point_id>
         await q.answer()
