@@ -350,17 +350,12 @@ def wage_lines(r) -> list[str]:
         out.append(f"  oldi {k(r['paid']) if r['paid'] else '0'}, " + (f"qoldi {k(r['left'])}" if r["left"] >= 0
                                                                      else f"ortiqcha {k(-r['left'])}"))
         return out
-    if r["rate"]:
-        out.append(f"  {r['days']} kun × {k(r['rate'])} = {k(r['earned']) if r['earned'] else '0'}")
-        out.append(f"  oldi {k(r['paid']) if r['paid'] else '0'}, "
-                   + (f"qoldi {k(r['left']) if r['left'] else '0'}" if r["left"] >= 0 else f"ortiqcha {k(-r['left'])}"))
-    else:
-        out.append(f"  stavka yo'q, {r['days']} kun, oldi {k(r['paid']) if r['paid'] else '0'}")
+    out.append(f"  avans {k(r['paid']) if r['paid'] else '0'}")  # oddiy ishchi: faqat olgan avanslari
     return out
 
 
 def salary_block(start: date, end: date, point_id=None) -> str | None:
-    rows = [r for r in employee_payments(start, end, point_id) if r["days"] or r["paid"] or r["rate"]]
+    rows = [r for r in employee_payments(start, end, point_id) if r["paid"] or r.get("type") == "chef"]
     if not rows:
         return None
     lines = []
@@ -484,8 +479,7 @@ def excel_report(start: date, end: date, path: str, point_id=None) -> str:
                     note = (f"fiks {som(w['fixed'])} + bonus {som(w['bonus'])} ({kgf(w['kg'])} kg), "
                             f"qoldi {som(w['left'])}")
                 else:
-                    note = (f"{w['days']} kun × {som(w['rate'])} = {som(w['earned'])}, qoldi {som(w['left'])}"
-                            if w and w["rate"] else "")
+                    note = "avans"
                 ws.append([f"   {nm}", paid, note])
     ws.append(["JAMI XARAJAT", d.spent])
     ps = pay_split(d.expenses)
@@ -585,8 +579,8 @@ def excel_report(start: date, end: date, path: str, point_id=None) -> str:
                         r["over"], r["bonus"], r["earned"], r["paid"], r["left"],
                         "ishlaydi" if r["active"] else "bo'shagan"])
         else:
-            ws6.append([r["name"], "Kunlik", r["rate"], r["days"], None, None, None, None, None, r["earned"],
-                        r["paid"], r["left"], "ishlaydi" if r["active"] else "bo'shagan"])
+            ws6.append([r["name"], "Ishchi", None, None, None, None, None, None, None, None,
+                        r["paid"], None, "ishlaydi" if r["active"] else "bo'shagan"])
     kg_list = db.kg_rows(max(start, SALARY_START), end) if not point_id else []
     if kg_list:
         ws9 = wb.create_sheet("Oshpazlar")

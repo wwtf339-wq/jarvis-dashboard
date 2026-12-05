@@ -825,3 +825,11 @@ def first_record_day():
     with conn() as c:
         days = [r["d"] for r in c.execute(q) if r["d"]]
     return date.fromisoformat(min(days)) if days else None
+
+
+def employee_advances(emp_id: int, name: str, start: date, end: date) -> list[sqlite3.Row]:
+    """Ishchiga berilgan pullar (ishchilar xarajati): ism yoki bog'langan xodim bo'yicha."""
+    with conn() as c:
+        return c.execute("SELECT * FROM expenses WHERE category='ishchilar' AND day BETWEEN ? AND ?"
+                         " AND (employee_id=? OR lower(person)=lower(?)) ORDER BY day, id",
+                         (start.isoformat(), end.isoformat(), emp_id, name)).fetchall()

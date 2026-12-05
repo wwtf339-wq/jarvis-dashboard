@@ -201,15 +201,13 @@ Vaqtlarni `.env` dagi `DIGEST_TIME`, `SALES_REMINDER_TIME`, `BACKUP_*` orqali o'
 
 Xarajat yozilgach, saqlashdan oldin bot so'raydi: **💵 Naqd** yoki **💳 Schet / karta**. Tanlanmaguncha «Saqlash» chiqmaydi. Hisobotda «Jami xarajat» ostida «shundan naqd / schet-karta», Excel'da **Xarajatlar** varag'ida «To'lov» ustuni va Xulosa'da bo'linma. Admin kunlik hisobotidagi xarajatlar kassadan to'langani uchun avtomatik «naqd».
 
-## 5.0. Ishchilar: kunlik ish haqi va davomat
+## 5.0. Ishchilar: ism va avanslar
 
-Ishchilar (go'sht pishirish va boshqa ishlar) **tochkalarga bog'lanmaydi**. Hisob **26.11.2026** dan (`SALARY_START`).
-- Qo'shish: `/ishchi_qosh Umid 200000` (ism + kunlik summa). Kunlik summani o'zgartirish: `/oylik Umid 200000` yoki `/oylik` → ro'yxatdan.
-- **Ishchini botga ulash:** «👥 Xodimlar» → «🔗 Ishchini botga ulash» (yoki `/ishchi_ulash`) → ishchini tanlang → bot bergan havolani o'sha ishchiga yuboring.
-- **Ishchi menyusi:** «✅ Ishga chiqdim», «🏖 Dam oldim», «📊 Mening hisobim». Har kuni bittasini bosadi; xato bossa, ikkinchisini bosadi — almashadi. Soat 10:00 gacha bosmasa, bot eslatadi.
-- Botga ulanmagan ishchilar uchun xo'jayin `/davomat` (kecha) yoki `/davomat bugun` bilan belgilaydi; bu ro'yxat o'sha kun uchun yakuniy hisoblanadi.
-- **Hisob (har oy alohida):** ishlagan kun × kunlik summa = hisoblandi; minus shu oyda berilgan pul («Umid 200 ming oldi») = qoldiq. «👥 Xodimlar» da har bir ishchi, bugungi holati (✅ ishda / 🏖 dam / ⏳ belgilanmagan) va jami berilishi kerak summa; oy hisoboti va Excel'ning **Ishchilar** varag'ida ham.
-- Pul berganda ism bilan yozing: «Umid 200000, Ibrat 150000».
+Oddiy ishchilar uchun davomat va kunlik hisob yuritilmaydi — faqat **ismi** va **olgan pullari (avans)**.
+- Qo'shish: `/ishchi_qosh Umid` (bir nechtasi: `/ishchi_qosh Umid, Ibrat`).
+- Pul berilganda xarajat sifatida yozing: «Umid 300 ming oldi» — avans bo'lib uning ismiga yoziladi.
+- «👥 Xodimlar»: har bir ishchi va bu oy olgan avansi (necha marta), jami berilgan avans.
+- Ishchi botga ulansa (`/ishchi_ulash`), «📊 Mening hisobim» da bu oy qachon va qancha avans olganini ko'radi.
 
 ### Oshpazlar: fiks oylik + kg bonus
 

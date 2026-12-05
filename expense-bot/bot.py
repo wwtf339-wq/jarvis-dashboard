@@ -45,7 +45,7 @@ OWNER_KB = ReplyKeyboardMarkup([[B_EXP, B_INC], [O_TODAY, O_WEEK, O_MONTH], [O_X
 CASHIER_KB = ReplyKeyboardMarkup([[B_EXP, B_INC]], resize_keyboard=True)
 B_DAY = "📝 Kunlik hisobot"
 W_IN, W_OFF, W_ME = "✅ Ishga chiqdim", "🏖 Dam oldim", "📊 Mening hisobim"
-WORKER_KB = ReplyKeyboardMarkup([[W_IN, W_OFF], [W_ME]], resize_keyboard=True)
+WORKER_KB = ReplyKeyboardMarkup([[W_ME]], resize_keyboard=True)   # oddiy ishchi: faqat o'z avanslari
 W_STOCK, W_EVE = "📦 Sklad", "🍖 Kechki hisobot"
 CHEF_KB = ReplyKeyboardMarkup([[W_IN, W_OFF], [W_STOCK, W_EVE], [W_ME]], resize_keyboard=True)
 ADMIN_KB = ReplyKeyboardMarkup([[B_DAY]], resize_keyboard=True)
@@ -72,12 +72,10 @@ OWNER_HELP = """<b>Xo'jayin buyruqlari</b>
 /hujayin_qosh — xo'jayin uchun taklif havolasi
 /foydalanuvchilar — ro'yxat, o'chirib qo'yish
 
-👥 <b>Xodimlar (kunlik ish haqi)</b>
+👥 <b>Xodimlar</b> — ism va olgan avanslari («Umid 300 ming oldi» deb yozing)
 /ishchilar — ro'yxat
 /ishchi_qosh Ism — ishga olish (/ishchi_qosh Ibrat, Jahongir)
-/oylik Ism Summa — kunlik stavka (/oylik Umid 200000)
-/davomat — kim ishlaganini belgilash (/davomat bugun)
-/ishchi_ulash — ishchini botga ulash (o'zi «Ishga chiqdim / Dam oldim» bosadi)
+/ishchi_ulash — ishchini botga ulash (o'z avanslarini ko'radi)
 /oshpaz — oshpaz qo'shish: fiks oylik + limitdan oshgan kg uchun bonus
 /kg Ism 45 — oshpazning bugungi kg (/kg Ali 45 kecha)
 /boshat № — ishdan bo'shatish
@@ -113,11 +111,10 @@ Bot hisoblab, kassadagi naqd to'g'ri yoki farq borligini ko'rsatadi.
 Saqlangan hisobotni o'zgartirib yoki o'chirib bo'lmaydi — xato bo'lsa, xo'jayinga ayting."""
 
 WORKER_HELP = ("Salom, <b>{name}</b>!\n\n"
-               "Har kuni bitta tugmani bosing:\n"
-               "✅ <b>Ishga chiqdim</b> — bugun ishlayapman\n"
-               "🏖 <b>Dam oldim</b> — bugun ishlamayman\n\n"
-               "📊 <b>Mening hisobim</b> — bu oy necha kun ishladingiz, qancha hisoblandi, qancha oldingiz.\n"
-               "Xato bossangiz, ikkinchisini bosing — almashadi.")
+               "📊 <b>Mening hisobim</b> — bu oy qachon va qancha avans olganingiz.")
+CHEF_HELP = ("Salom, <b>{name}</b>!\n\n"
+             "✅ <b>Ishga chiqdim</b> / 🏖 <b>Dam oldim</b> — har kuni bittasini bosing.\n"
+             "📊 <b>Mening hisobim</b> — bu oy pishirgan kg, fiks, bonus, olgan pullaringiz.")
 
 CASHIER_HELP = ("Salom! Siz <b>{point}</b> xodimisiz.\n\n"
                 "💸 <b>Xarajat</b> — pul chiqsa (bozorlik, avans, benzin…) ovoz yoki matn bilan yozing.\n"
@@ -249,7 +246,7 @@ def in_scope(u, point_id) -> bool:
 
 
 # Menyu tugmalari o'zgarsa shu raqamni oshiring — har bir foydalanuvchiga yangi menyu bir marta yuboriladi
-KB_VERSION = 2
+KB_VERSION = 3
 
 
 async def refresh_menu(message, u) -> None:
@@ -278,8 +275,9 @@ def role_help(u) -> str:
         return ADMIN_HELP.format(point=escape(db.point_name(u["point_id"])))
     if u["role"] == "worker":
         e = db.get_employee(u["employee_id"]) if u["employee_id"] else None
-        text = WORKER_HELP.format(name=escape(e["name"] if e else (u["name"] or "")))
-        if e and e["pay_type"] == "chef":
+        chef = bool(e and e["pay_type"] == "chef")
+        text = (CHEF_HELP if chef else WORKER_HELP).format(name=escape(e["name"] if e else (u["name"] or "")))
+        if chef:
             text += ("\n\n👨‍🍳 <b>Oshpaz uchun:</b>\n"
                      "📦 <b>Sklad</b> — ertalab skladda necha kg xom go'sht borligini yozasiz "
                      "(«Ishga chiqdim» dan keyin bot o'zi so'raydi).\n"
@@ -435,43 +433,39 @@ async def staff_cmd(update, ctx, u):
     today = business_today()
     start, end = month_period(today)
     wages = {r["id"]: r for r in reports.employee_payments(start, end, scope(u))}
-    status = db.day_status(today)
-    icon = {1: "✅ ishda", 0: "🏖 dam"}
     lines = [f"👥 <b>Xodimlar — {reports.MONTHS[today.month]}</b> ({start:%d.%m} – {end:%d.%m})\n"]
-    total_left = 0
+    total_adv, total_chef_left = 0, 0
     for e in emps:
-        w = wages.get(e["id"]) or dict(days=0, rate=e["daily_rate"], earned=0, paid=0, left=0)
+        w = wages.get(e["id"]) or dict(paid=0, left=0)
         phone = "📱" if db.worker_user_of(e["id"]) else ""
-        line = (f"№{e['id']} <b>{escape(e['name'])}</b> {phone} — bugun: "
-                f"{icon.get(status.get(e['id']), '⏳ belgilanmagan')}\n")
-        rest = (f"qoldi <b>{som(w['left'])}</b>" if w["left"] >= 0
-                else f"⚠️ ortiqcha olgan <b>{som(-w['left'])}</b>")
         if w.get("type") == "chef":
-            line += (f"   👨‍🍳 {escape(w['product'])}: {reports.kgf(w['kg'])} / {reports.kgf(w['limit'])} kg"
-                     + (f", limitdan +{reports.kgf(w['over'])} kg" if w["over"] else "") + "\n"
-                     + (f"   oylik {som(w['full_fixed'])}, bu oy {w['fixed_part']} → {som(w['fixed'])}\n"
-                        if w["fixed_part"] else "")
-                     + f"   fiks {som(w['fixed'])} + bonus {som(w['bonus'])} = {som(w['earned'])}\n"
-                     f"   oldi {som(w['paid'])} · {rest}")
-            total_left += max(w["left"], 0)
-        elif w["rate"]:
-            line += (f"   {w['days']} kun × {som(w['rate'])} = {som(w['earned'])}\n"
-                     f"   oldi {som(w['paid'])} · {rest}")
-            total_left += max(w["left"], 0)
+            rest = (f"qoldi <b>{som(w['left'])}</b>" if w["left"] >= 0
+                    else f"⚠️ ortiqcha olgan <b>{som(-w['left'])}</b>")
+            line = (f"№{e['id']} <b>{escape(e['name'])}</b> {phone}\n"
+                    f"   👨‍🍳 {escape(w['product'])}: {reports.kgf(w['kg'])} / {reports.kgf(w['limit'])} kg"
+                    + (f", limitdan +{reports.kgf(w['over'])} kg" if w["over"] else "") + "\n"
+                    + (f"   oylik {som(w['full_fixed'])}, bu oy {w['fixed_part']} → {som(w['fixed'])}\n"
+                       if w["fixed_part"] else "")
+                    + f"   fiks {som(w['fixed'])} + bonus {som(w['bonus'])} = {som(w['earned'])}\n"
+                    f"   oldi {som(w['paid'])} · {rest}")
+            total_chef_left += max(w["left"], 0)
         else:
-            line += f"   ⚠️ kunlik summa yo'q · {w['days']} kun ishlagan · oldi {som(w['paid'])}"
+            n = len(db.employee_advances(e["id"], e["name"], start, end))
+            times = f" ({n} marta)" if n > 1 else ""
+            line = f"№{e['id']} <b>{escape(e['name'])}</b> — avans: <b>{som(w['paid'])}</b>{times}"
+            total_adv += w["paid"]
         lines.append(line)
-    lines.append(f"\n<b>Bu oy ishchilarga jami berilishi kerak: {som(total_left)}</b>")
-    lines.append("\nKunlik summa: /oylik Ism Summa · Bo'shatish: /boshat №\n📱 — botga ulangan")
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Davomat (kecha)", callback_data="dv:1"),
-                                InlineKeyboardButton("✅ Davomat (bugun)", callback_data="dv:0")],
-                               [InlineKeyboardButton("🔗 Ishchini botga ulash", callback_data="wl")]])
+    lines.append(f"\n<b>Bu oy ishchilarga berilgan avans: {som(total_adv)}</b>")
+    if total_chef_left:
+        lines.append(f"<b>Oshpazlarga berilishi kerak: {som(total_chef_left)}</b>")
+    lines.append("\nIshchi qo'shish: /ishchi_qosh Ism · Bo'shatish: /boshat №")
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔗 Ishchini botga ulash", callback_data="wl")]])
     await update.message.reply_text("\n".join(lines), parse_mode=HTML, reply_markup=kb)
 
 
 ADD_EMP_HELP = ("Ishchi qo'shish: /ishchi_qosh Ibrat\n"
                 "Bir nechtasini birdan: /ishchi_qosh Ibrat, Jahongir, Otabek\n"
-                "Kunlik stavkani keyin qo'yish mumkin: /oylik Ism summa")
+                "Pul berganda: «Umid 300 ming oldi» — avans bo'lib yoziladi.")
 
 
 def _split_employee(part: str):
@@ -511,11 +505,9 @@ async def finish_employee(message, item):
     for name, rate in item["people"]:
         eid = db.add_employee(name, item.get("point"), rate, business_today())
         db.audit(item["by"], "employee_add", f"{eid} {name} {rate}")
-        pay = f"kuniga {som(rate)}" if rate else "kunlik stavka belgilanmagan"
-        lines.append(f"✅ №{eid} {name} — {pay}")
+        lines.append(f"✅ №{eid} {name}")
     head = "Ishga olindi:\n"
-    tail = ("\n\nKunlik stavka qo'yish: /oylik Ism summa  (masalan /oylik Jahongir 200000)\n"
-            "Ishchini botga ulash (o'zi «Ishga chiqdim» bosishi uchun): /ishchi_ulash")
+    tail = "\n\nPul berganda yozing: «Umid 300 ming oldi» — avans bo'lib qo'shiladi."
     await message.reply_text(item.get("note", "") + head + "\n".join(lines) + tail)
 
 
@@ -1047,10 +1039,14 @@ async def attendance_button(q, ctx, u, arg: str):
 def worker_summary(emp, today: date) -> str:
     start, end = month_period(today)
     w = next((r for r in reports.employee_payments(start, end) if r["id"] == emp["id"]), None)
+    lines = [f"📊 <b>{escape(emp['name'])} — {reports.MONTHS[today.month]}</b>"]
+    if emp["pay_type"] != "chef":
+        adv = db.employee_advances(emp["id"], emp["name"], start, end)
+        lines += [f"{a['day'][8:]}.{a['day'][5:7]} — {som(a['amount'])}" for a in adv] or ["Bu oy hali avans olmagansiz."]
+        lines.append(f"\nJami olgan avans: <b>{som(sum(a['amount'] for a in adv))}</b>")
+        return "\n".join(lines)
     days = db.worked_days(emp["id"], start, end)
-    dates = ", ".join(d[8:] for d in days) or "—"
-    lines = [f"📊 <b>{escape(emp['name'])} — {reports.MONTHS[today.month]}</b>",
-             f"Ishlagan kunlar: <b>{len(days)}</b> ({dates})"]
+    lines.append(f"Ishlagan kunlar: <b>{len(days)}</b>")
     if w and w.get("type") == "chef":
         lines += [f"🍖 {escape(w['product'])}: <b>{reports.kgf(w['kg'])} kg</b> (limit {reports.kgf(w['limit'])} kg)",
                   (f"Limitdan oshdi: +{reports.kgf(w['over'])} kg × {som(w['kg_bonus'])} = <b>{som(w['bonus'])}</b>"
@@ -1078,7 +1074,7 @@ async def worker_text(update, ctx, u, text: str):
     chef = emp["pay_type"] == "chef"
     if text in (W_IN, W_OFF, W_ME, W_STOCK, W_EVE):
         ctx.user_data.pop("cd", None)
-    if text in (W_IN, W_OFF):
+    if text in (W_IN, W_OFF) and chef:
         worked = text == W_IN
         db.mark_day(today, emp["id"], worked, u["tg_id"])
         n = len(db.worked_days(emp["id"], *month_period(today)))
@@ -1227,7 +1223,7 @@ async def job_worker_reminder(ctx: ContextTypes.DEFAULT_TYPE):
     status = db.day_status(today)
     for e in db.employees():
         w = db.worker_user_of(e["id"])
-        if not w or e["id"] in status:
+        if not w or e["id"] in status or e["pay_type"] != "chef":
             continue
         try:
             await ctx.bot.send_message(w["tg_id"], "Bugun ishga chiqdingizmi? Tugmani bosing 👇",
